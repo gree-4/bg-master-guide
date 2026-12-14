@@ -1634,11 +1634,84 @@ function seedFromGames(){
   });
 }
 
+/* 새로 추가된 게임(BG_GAMES) 중 아직 들어간 적 없는 것만 제자리에 끼워 넣는다.
+   이미 쓰던 쪽(필기·수정·삭제)은 건드리지 않는다. 넣은 위치 배열을 돌려준다. */
+var LS_SEEDED = 'bookmemo.seeded';
+/* 이번 판에 새로 넣은 게임. 예전 저장본에는 이것들만 끼워 넣는다(사용자가 지운 쪽을 되살리지 않게). */
+var SEED_NEW = ['마이티', '티츄', '참새작', '모던아트', '라스베가스'];
+function seededNames(){
+  try{
+    var a = JSON.parse(localStorage.getItem(LS_SEEDED) || '[]');
+    return Array.isArray(a) ? a : [];
+  }catch(e){ return []; }
+}
+function saveSeededNames(list){
+  try{ localStorage.setItem(LS_SEEDED, JSON.stringify(list)); }catch(e){}
+}
+function mergeSeed(known){
+  if(typeof BG_GAMES === 'undefined' || !BG_GAMES || !BG_GAMES.length) return [];
+  var have = {}, i, k;
+  (known || []).forEach(function(n){ if(n) have[n] = true; });
+  state.pages.forEach(function(p){ if(p && p.name) have[p.name] = true; });
+  var at = [];
+  for(i = 0; i < BG_GAMES.length; i++){
+    var g = BG_GAMES[i], name = g[0] || '';
+    if(!name || have[name]) continue;
+    var pos = -1, j;
+    for(j = i - 1; j >= 0 && pos < 0; j--){          // 앞 게임 뒤에
+      var prev = BG_GAMES[j][0];
+      if(!prev) continue;
+      for(k = 0; k < state.pages.length; k++){
+        if(state.pages[k] && state.pages[k].name === prev){ pos = k + 1; break; }
+      }
+    }
+    for(j = i + 1; j < BG_GAMES.length && pos < 0; j++){  // 앞 게임이 없으면 뒤 게임 앞에
+      var next = BG_GAMES[j][0];
+      for(k = 0; k < state.pages.length; k++){
+        if(state.pages[k] && state.pages[k].name === next){ pos = k; break; }
+      }
+    }
+    if(pos < 0) pos = state.pages.length;
+    var p = newPage();
+    p.name = name;
+    p.mode = g[1] || '';
+    p.players = g[2] || '';
+    p.best = Array.isArray(g[3]) ? g[3].slice() : [];
+    p.score = g[4] || '';
+    p.win = g[5] || '';
+    p.how = g[6] || '';
+    p.rules = g[7] || '';
+    state.pages.splice(pos, 0, p);
+    have[name] = true;
+    at.push(pos);
+  }
+  return at;
+}
+
 function boot(){
   var had = load();
   if(!had){
     state.pages = seedFromGames();
     state.cur = -1;
+  } else {
+    var known = seededNames();
+    var added;
+    if(!known.length){
+      /* 예전 저장본: 이번에 새로 넣은 게임만 끼워 넣는다 */
+      added = mergeSeed(BG_GAMES.map(function(g){ return g[0]; })
+                              .filter(function(n){ return SEED_NEW.indexOf(n) < 0; }));
+    } else {
+      added = mergeSeed(known);
+    }
+    if(added.length && state.cur >= 0){
+      var shift = 0;
+      added.forEach(function(i){ if(i <= state.cur) shift++; });
+      state.cur += shift;
+    }
+    var all = known.slice();
+    state.pages.forEach(function(p){ if(p && p.name && all.indexOf(p.name) < 0) all.push(p.name); });
+    BG_GAMES.forEach(function(g){ if(g[0] && all.indexOf(g[0]) < 0) all.push(g[0]); });
+    saveSeededNames(all);
   }
   if(!state.pages.length) state.pages = [newPage()];
   if(state.cur < -1) state.cur = -1;
