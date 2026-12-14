@@ -1,0 +1,20 @@
+{
+  "name": "보드게임 마스터 가이드",
+  "short_name": "마스터가이드",
+  "description": "보드게임 마스터 가이드 — 책처럼 넘기는 양장본 수첩. 글자와 손글씨를 함께 적는 보드게임 노트",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2b1214",
+  "theme_color": "#3a1a1b",
+  "lang": "ko",
+  "dir": "ltr",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
