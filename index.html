@@ -402,7 +402,7 @@ body.pen-mode .form textarea,body.pen-mode .fchip{pointer-events:none;caret-colo
   border:1px solid rgba(122,74,48,.2);background:rgba(255,255,255,.72);
   padding:0 12px;font:inherit;font-size:13px;color:#4d3220;outline:none;
 }
-.sheet-search input::placeholder{color:#b6a487}
+.sheet-search input::placeholder{color:#b6a487;font-size:12px;letter-spacing:-.01em}
 .sheet-search input:focus{border-color:#b07a4c;background:#fff}
 .sheet-count{flex:0 0 auto;font-size:11.5px;color:#a2906f;font-variant-numeric:tabular-nums;white-space:nowrap}
 .filters{flex:0 0 auto;display:flex;gap:6px;padding:0 16px 10px}
@@ -411,6 +411,16 @@ body.pen-mode .form textarea,body.pen-mode .fchip{pointer-events:none;caret-colo
   background:transparent;color:#7a5a3c;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;
 }
 .filters button.on{background:#7a4a30;color:#fff8ea;border-color:transparent}
+.bestrow{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 16px 10px;overflow-x:auto;scrollbar-width:none}
+.bestrow::-webkit-scrollbar{display:none}
+.bestrow .blabel{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#8a6a4b;margin-right:2px;letter-spacing:.01em;white-space:nowrap}
+.bestrow button{
+  flex:0 0 auto;height:26px;padding:0 9px;border-radius:13px;
+  border:1px solid rgba(122,74,48,.2);background:rgba(255,255,255,.55);
+  color:#7a5a3c;font-size:11.5px;font-weight:600;font-family:inherit;line-height:1;
+  font-variant-numeric:tabular-nums;cursor:pointer;
+}
+.bestrow button.on{background:#7a4a30;color:#fff8ea;border-color:transparent}
 .sheet-list{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:0 10px 14px}
 .row{
   display:flex;align-items:center;gap:10px;
@@ -662,12 +672,21 @@ body.at-cover .cv-front,body.at-cover .cv-back{border-radius:11px}
       <button class="icon-btn close" id="btnCloseToc" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-search">
-      <input id="tocSearch" type="search" placeholder="게임명으로 찾기" aria-label="게임명 검색" autocomplete="off" spellcheck="false">
+      <input id="tocSearch" type="search" placeholder="게임명·방식·베스트 인원 (예: 클라이밍, 4인)" aria-label="게임명·방식·베스트 인원 검색" autocomplete="off" spellcheck="false">
       <span class="sheet-count" id="tocCount">0쪽</span>
     </div>
     <div class="filters">
       <button type="button" class="on" id="fAll">전체</button>
       <button type="button" id="fStar">★ 책갈피</button>
+    </div>
+    <div class="bestrow" id="bestRow" role="group" aria-label="베스트 인원으로 거르기">
+      <span class="blabel">베스트</span>
+      <button type="button" data-best="1">1인</button>
+      <button type="button" data-best="2">2인</button>
+      <button type="button" data-best="3">3인</button>
+      <button type="button" data-best="4">4인</button>
+      <button type="button" data-best="5">5인</button>
+      <button type="button" data-best="6">6인</button>
     </div>
     <div class="sheet-list" id="sheetList"></div>
   </section>
@@ -692,6 +711,7 @@ var btnStar = $('btnStar'), btnPaper = $('btnPaper'), btnPen = $('btnPen');
 var penbar = $('penbar'), hint = $('hint');
 var sheetWrap = $('sheetWrap'), sheetList = $('sheetList');
 var fAll = $('fAll'), fStar = $('fStar');
+var bestRow = $('bestRow');
 var tocSearch = $('tocSearch'), tocCount = $('tocCount');
 
 var state = { cur: -1, pages: [], tool: 'pen', color: '#2b2b2b' };
@@ -699,6 +719,7 @@ var pageEls = [];
 var g = null;              // 진행 중인 제스처
 var saveTimer = null;
 var starFilter = false;
+var bestFilter = 0;         // 베스트 인원 칩 (0 = 해제)
 var hasFlipped = false;
 var tocQuery = '';
 var toastEl = $('toast');
@@ -1550,10 +1571,72 @@ function previewOf(p){
   return bits.join(' · ');
 }
 
+/* 검색 비교용 정규화: 소문자 + 모든 공백 제거 (띄어쓰기 차이 무시) */
+function nrm(s){
+  s = String(s || '');
+  if(s.normalize) s = s.normalize('NFC');
+  return s.toLowerCase().replace(/\s+/g, '');
+}
+/* 검색어에서 베스트 인원 토큰을 뽑는다.
+   '베스트 4인' · '베스트4' · '베스트4인' · '4인 베스트' · '4인' → bests:[4], 나머지는 키워드 */
+function parseQuery(raw){
+  var text = String(raw || '');
+  if(text.normalize) text = text.normalize('NFC');
+  text = text.toLowerCase().trim();
+  var bests = [];
+  var rest = text.replace(
+    /(?:^|\s)(?:베스트\s*([1-6])(?:\s*인)?|([1-6])\s*인(?:\s*베스트)?)(?=\s|$)/g,
+    function(m, a, b){
+      var n = parseInt(a || b, 10);
+      if(n >= 1 && n <= 6 && bests.indexOf(n) < 0) bests.push(n);
+      return ' ';
+    }
+  );
+  var tokens = rest.split(/\s+/).filter(function(t){ return !!t; });
+  return { bests: bests, tokens: tokens, keyword: tokens.join(' '), hasKeyword: tokens.length > 0 };
+}
+/* 한 토큰의 매칭 등급: 2 게임명 · 3 게임방식 · 4 본문, 0 = 불일치 */
+function tokenRank(nameN, modeN, bodyN, tk){
+  if(nameN.indexOf(tk) >= 0) return 2;
+  if(modeN.indexOf(tk) >= 0) return 3;
+  if(bodyN.indexOf(tk) >= 0) return 4;
+  return 0;
+}
+/* 검색어 전체의 등급: 1 게임명 정확 일치 · 2 게임명 · 3 게임방식 · 4 본문 (모든 토큰 AND) */
+function searchRank(p, tokens, keywordN){
+  var nameN = nrm(p.name);
+  if(keywordN && nameN === keywordN) return 1;
+  var modeN = nrm(p.mode);
+  var bodyN = null, grade = 0;
+  for(var t = 0; t < tokens.length; t++){
+    var tk = nrm(tokens[t]);
+    if(!tk) continue;
+    if(bodyN === null && nameN.indexOf(tk) < 0 && modeN.indexOf(tk) < 0){
+      bodyN = nrm((p.score || '') + ' ' + (p.win || '') + ' ' + (p.how || '') + ' ' + (p.rules || ''));
+    }
+    var r = tokenRank(nameN, modeN, bodyN === null ? '' : bodyN, tk);
+    if(!r) return 0;
+    if(r > grade) grade = r;
+  }
+  return grade;
+}
+
 function renderList(){
-  var rows = [], n = state.pages.length, q = tocQuery, listed = 0, exact = false;
+  var rows = [], n = state.pages.length, listed = 0, exact = false;
   var rawQuery = tocSearch.value.trim();
-  if(!starFilter && !q){
+  var pq = parseQuery(rawQuery);
+  var keywordN = pq.hasKeyword ? nrm(pq.keyword) : '';
+  var conds = [];                  // 적용할 베스트 인원 조건 (칩 + 텍스트 토큰 교집합)
+  if(bestFilter) conds.push(bestFilter);
+  for(var c = 0; c < pq.bests.length; c++){
+    if(conds.indexOf(pq.bests[c]) < 0) conds.push(pq.bests[c]);
+  }
+  if(pq.hasKeyword){
+    for(var e = 0; e < n; e++){
+      if(nrm(state.pages[e].name) === keywordN){ exact = true; break; }
+    }
+  }
+  if(!starFilter && !pq.hasKeyword && !conds.length){
     rows.push(
       '<div class="row cover' + (state.cur < 0 ? ' cur' : '') + '" data-j="-1">' +
         '<div class="rnum">—</div>' +
@@ -1565,36 +1648,52 @@ function renderList(){
       '</div>'
     );
   }
+  var hits = [];
   for(var i = 0; i < n; i++){
     var p = state.pages[i];
     if(starFilter && !p.star) continue;
-    if(q){
-      var hay = ((p.name || '') + ' ' + (p.mode || '')).toLowerCase();
-      if(hay.indexOf(q) < 0) continue;
-      if((p.name || '').trim().toLowerCase() === q) exact = true;
+    if(conds.length){
+      var pb = Array.isArray(p.best) ? p.best : [];
+      var okBest = true;
+      for(var b = 0; b < conds.length; b++){
+        if(pb.map(Number).indexOf(conds[b]) < 0){ okBest = false; break; }
+      }
+      if(!okBest) continue;
     }
+    var rank = 0;
+    if(pq.hasKeyword){
+      rank = searchRank(p, pq.tokens, keywordN);
+      if(!rank) continue;
+    }
+    hits.push({ i: i, rank: rank });
+  }
+  if(pq.hasKeyword){
+    hits.sort(function(a, b){ return (a.rank - b.rank) || (a.i - b.i); });
+  }
+  for(var h = 0; h < hits.length; h++){
+    var idx = hits[h].i, pg = state.pages[idx];
     listed++;
-    var preview = previewOf(p);
+    var preview = previewOf(pg);
     rows.push(
-      '<div class="row' + (i === state.cur ? ' cur' : '') + '" data-j="' + i + '">' +
-        '<div class="rnum">' + (i + 1) + '</div>' +
+      '<div class="row' + (idx === state.cur ? ' cur' : '') + '" data-j="' + idx + '">' +
+        '<div class="rnum">' + (idx + 1) + '</div>' +
         '<div class="rtext">' +
-          '<div class="rt">' + esc(p.name || '보드게임명 없음') + '</div>' +
+          '<div class="rt">' + esc(pg.name || '보드게임명 없음') + '</div>' +
           '<div class="rp">' + esc(preview || '아직 비어 있음') + '</div>' +
         '</div>' +
-        '<div class="rstar">' + (p.star ? '★' : '') + '</div>' +
-        '<button class="rdel" type="button" data-del="' + i + '">삭제</button>' +
+        '<div class="rstar">' + (pg.star ? '★' : '') + '</div>' +
+        '<button class="rdel" type="button" data-del="' + idx + '">삭제</button>' +
       '</div>'
     );
   }
-  var canAdd = !starFilter && !!rawQuery && !exact;
+  var canAdd = !starFilter && !!rawQuery && pq.hasKeyword && !pq.bests.length && !exact;
   var addBtn = canAdd ? '<button type="button" class="addbtn" data-add="' + esc(rawQuery) + '">' +
     '+ 「' + esc(rawQuery) + '」 ' + (rows.length ? '새 쪽으로 추가' : '추가하기') + '</button>' : '';
   if(rows.length){
     sheetList.innerHTML = rows.join('') + addBtn;
   }else{
     sheetList.innerHTML = '<div class="empty">' +
-      (starFilter ? '책갈피한 쪽이 없어요' : (q ? '찾는 게임이 없어요' : '아직 쪽이 없어요')) + addBtn + '</div>';
+      (starFilter ? '책갈피한 쪽이 없어요' : ((pq.hasKeyword || conds.length) ? '찾는 게임이 없어요' : '아직 쪽이 없어요')) + addBtn + '</div>';
   }
   tocCount.textContent = starFilter ? ('책갈피 ' + listed + '쪽') : (listed + '쪽');
 }
@@ -1695,7 +1794,11 @@ function updateAskBar(w){
 
 function openSheet(){
   starFilter = false;
+  bestFilter = 0;
   fAll.classList.add('on'); fStar.classList.remove('on');
+  if(bestRow) Array.prototype.forEach.call(bestRow.querySelectorAll('button[data-best]'), function(bt){
+    bt.classList.remove('on');
+  });
   tocQuery = ''; tocSearch.value = '';
   renderList();
   sheetWrap.classList.add('open');
@@ -1722,6 +1825,19 @@ tocSearch.addEventListener('input', function(){
 
 fAll.addEventListener('click', function(){ starFilter = false; fAll.classList.add('on'); fStar.classList.remove('on'); renderList(); });
 fStar.addEventListener('click', function(){ starFilter = true; fStar.classList.add('on'); fAll.classList.remove('on'); renderList(); });
+if(bestRow){
+  bestRow.addEventListener('click', function(e){
+    var bt = e.target.closest('button[data-best]');
+    if(!bt) return;
+    var num = parseInt(bt.getAttribute('data-best'), 10);
+    bestFilter = (bestFilter === num) ? 0 : num;
+    Array.prototype.forEach.call(bestRow.querySelectorAll('button[data-best]'), function(b2){
+      b2.classList.toggle('on', parseInt(b2.getAttribute('data-best'), 10) === bestFilter);
+    });
+    renderList();
+    sheetList.scrollTop = 0;
+  });
+}
 
 sheetList.addEventListener('click', function(e){
   var add = e.target.closest('[data-add]');
