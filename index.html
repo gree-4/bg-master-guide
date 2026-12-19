@@ -1841,7 +1841,7 @@ function seedFromGames(){
    이미 쓰던 쪽(필기·수정·삭제)은 건드리지 않는다. 넣은 위치 배열을 돌려준다. */
 var LS_SEEDED = 'bookmemo.seeded';
 /* 이번 판에 새로 넣은 게임. 예전 저장본에는 이것들만 끼워 넣는다(사용자가 지운 쪽을 되살리지 않게). */
-var SEED_NEW = ['마이티', '티츄', '참새작', '모던아트', '라스베가스'];
+var SEED_NEW = ['마이티', '티츄', '참새작', '모던아트', '라스베가스', '렉시오'];
 function seededNames(){
   try{
     var a = JSON.parse(localStorage.getItem(LS_SEEDED) || '[]');
