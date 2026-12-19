@@ -363,6 +363,18 @@ body.pen-mode .form textarea,body.pen-mode .fchip{pointer-events:none;caret-colo
   transition:opacity .45s;
 }
 .hint.gone{opacity:0}
+.toast{
+  position:absolute;left:50%;bottom:24px;z-index:30;
+  transform:translateX(-50%) translateY(6px);
+  pointer-events:none;width:max-content;max-width:calc(100% - 28px);
+  font-size:12px;line-height:1.45;color:#5d4630;text-align:center;
+  padding:9px 15px;border-radius:16px;
+  background:rgba(253,249,240,.97);
+  border:1px solid rgba(122,74,48,.22);
+  box-shadow:0 4px 14px rgba(70,48,24,.2);
+  opacity:0;transition:opacity .25s,transform .25s;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* ---------- 목차 시트 ---------- */
 .sheet-wrap{position:fixed;inset:0;z-index:60;display:none}
@@ -434,6 +446,36 @@ body.pen-mode .form textarea,body.pen-mode .fchip{pointer-events:none;caret-colo
 }
 .addbtn:active{transform:translateY(1px);filter:brightness(.9)}
 .empty .addbtn{margin-top:14px}
+
+/* ---------- 빈 쪽: 피클에게 룰 조사 부탁 ---------- */
+.askbar{
+  flex:0 0 auto;display:none;
+  margin:11px 14px 4px 20px;padding:12px 12px 12px 14px;
+  border:1px dashed rgba(176,122,76,.55);border-radius:12px;
+  background:linear-gradient(180deg,rgba(255,251,240,.95),rgba(247,238,220,.92));
+  color:#5d4630;position:relative;z-index:3;touch-action:manipulation;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.paper.ask-on .askbar{display:block}
+.paper.ask-on .bodywrap{display:flex;flex-direction:column}
+.paper.ask-on .sheetgrid{flex:1 1 auto;min-height:0}
+.askbar .at{
+  margin:0 0 2px;font-family:Georgia,"Noto Serif KR",serif;font-size:13.5px;font-weight:700;
+  color:#5d4630;line-height:1.3;letter-spacing:-.005em;
+}
+.askbar .as{margin:0 0 10px;font-size:11.5px;color:#8f7757;line-height:1.4}
+.askbtn{
+  display:flex;align-items:center;justify-content:center;
+  width:100%;min-height:46px;padding:0 12px;border-radius:11px;
+  border:1px solid rgba(122,74,48,.4);
+  background:linear-gradient(180deg,#825033 0%,#6a3f29 52%,#59331f 100%);
+  color:#fdf3dd;font-family:Georgia,"Noto Serif KR",serif;font-size:14px;font-weight:700;
+  letter-spacing:.01em;cursor:pointer;touch-action:manipulation;
+  box-shadow:0 1px 2px rgba(70,40,14,.28),inset 0 1px 0 rgba(255,225,180,.18);
+  transition:transform .08s,filter .12s;
+}
+.askbtn:active{transform:translateY(1px) scale(.985);filter:brightness(.88)}
+body.pen-mode .askbar{pointer-events:none}
 
 /* ---------- 표지 (양장본 커버) ---------- */
 .coverpage{
@@ -603,6 +645,7 @@ body.at-cover .cv-front,body.at-cover .cv-back{border-radius:11px}
     <div class="pages" id="pages"></div>
   </div>
   <div class="hint" id="hint">옆으로 밀어 책장 넘기기 · ✍ 는 손글씨</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </main>
 
 <footer class="bottombar">
@@ -658,6 +701,15 @@ var saveTimer = null;
 var starFilter = false;
 var hasFlipped = false;
 var tocQuery = '';
+var toastEl = $('toast');
+var toastTimer = null;
+function toast(msg, ms){
+  if(!toastEl) return;
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, ms || 5000);
+}
 
 /* ---------- 데이터 ---------- */
 function uid(){ return Math.random().toString(36).slice(2, 9); }
@@ -673,6 +725,20 @@ function newPage(paper){
 function isEmpty(p){
   return !p.name && !p.mode && !p.score && !p.players && !(p.best && p.best.length) &&
          !p.win && !p.how && !p.rules && !(p.ink && p.ink.length);
+}
+function hasContent(p){
+  return !!(p.mode || p.score || p.players || (p.best && p.best.length) ||
+            p.win || p.how || p.rules || (p.ink && p.ink.length));
+}
+/* 「추가하기」로 막 만든 빈 쪽: 이름만 있고 룰 칸·필기가 모두 비어 있음 */
+function isBlankPage(p){
+  return !!(p && String(p.name || '').trim() && !hasContent(p));
+}
+/* 게임 이름 비교용 정규화: 앞뒤 공백·대소문자·모든 공백 무시 */
+function normName(s){
+  s = String(s || '');
+  if(s.normalize) s = s.normalize('NFC');
+  return s.trim().toLowerCase().replace(/\s+/g, '');
 }
 
 function load(){
@@ -802,7 +868,13 @@ function makePageEl(p, i){
           '<input class="pdate" aria-label="날짜">' +
           '<input class="ptitle" placeholder="보드게임명" aria-label="보드게임명">' +
         '</div>' +
-        '<div class="bodywrap"><div class="sheetgrid">' + FORM_HTML +
+        '<div class="bodywrap">' +
+          '<div class="askbar" role="note" aria-label="피클에게 룰 조사 부탁">' +
+            '<p class="at">아직 룰이 비어 있어요</p>' +
+            '<p class="as">누르면 피클 채팅으로 보낼 쪽지가 떠요</p>' +
+            '<button type="button" class="askbtn">피클에게 룰 조사 부탁하기</button>' +
+          '</div>' +
+          '<div class="sheetgrid">' + FORM_HTML +
           '<canvas class="ink"></canvas></div></div>' +
         '<div class="spine"></div>' +
         '<div class="flipshade"></div>' +
@@ -823,6 +895,7 @@ function makePageEl(p, i){
     el.addEventListener('input', function(){
       p[f[0]] = el.value;
       if(el.tagName === 'TEXTAREA'){ autoGrow(el); refit(); }
+      updateAskBar(w);
       queueSave();
     });
     el.addEventListener('change', saveNow);
@@ -843,6 +916,7 @@ function makePageEl(p, i){
       var now = p.best.indexOf(n) >= 0;
       chip.classList.toggle('on', now);
       chip.setAttribute('aria-pressed', now ? 'true' : 'false');
+      updateAskBar(w);
       saveNow();
     });
   });
@@ -852,6 +926,17 @@ function makePageEl(p, i){
   w._p = p;
   w._paper = w.querySelector('.paper');
   w._inkBox = w.querySelector('.sheetgrid');
+
+  var askbar = w.querySelector('.askbar');
+  if(askbar){
+    /* 쪽 넘김 제스처가 이 버튼 위에서 시작되지 않게 */
+    askbar.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    w.querySelector('.askbtn').addEventListener('click', function(e){
+      e.stopPropagation();
+      askPickle(p);
+    });
+  }
+  updateAskBar(w);
   return w;
 }
 
@@ -1287,6 +1372,7 @@ function finishDraw(){
     if(idx >= 0) gg.p.ink.splice(idx, 1);
   }
   renderInk(gg.w);
+  updateAskBar(gg.w);
   saveNow();
   g = null;
 }
@@ -1437,6 +1523,7 @@ function doUndo(){
   if(!p._undo || !p._undo.length) return;
   p.ink = JSON.parse(p._undo.pop());
   renderInk(w);
+  updateAskBar(w);
   saveNow();
 }
 
@@ -1448,6 +1535,7 @@ function doClear(){
   pushUndo(p);
   p.ink = [];
   renderInk(w);
+  updateAskBar(w);
   saveNow();
 }
 
@@ -1537,6 +1625,72 @@ function esc(s){
   return String(s).replace(/[&<>"']/g, function(c){
     return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
   });
+}
+
+/* ---------- 피클에게 룰 조사 부탁 ---------- */
+var ASK_TITLE = '보드게임 룰 조사 부탁';
+var ASK_DONE = '피클 채팅에서 보내기를 누르면 제가 조사해서 채워 넣어요!';
+function askBody(name){
+  return '보드게임 마스터 가이드에 「' + name + '」 게임을 추가해 주세요. ' +
+         '룰(게임방식·점수·인원·승리조건·게임방법·잔룰)을 조사해서 책에 채워 주세요.\n' +
+         '게임명: ' + name + '\n';
+}
+function askFileName(name){
+  var safe = String(name).replace(/[\/\\:*?"<>|\r\n\t]/g, '_').trim() || '게임';
+  return '피클에게_보드게임_조사_부탁_' + safe + '.txt';
+}
+function askCopyText(body){
+  var done = function(){ toast('복사했어요. 피클 채팅에 붙여넣어 보내 주세요.', 5000); };
+  var manual = function(){
+    try{ window.prompt('복사가 안 됐어요. 아래 내용을 피클 채팅에 붙여넣어 보내 주세요.', body); }
+    catch(err){ toast('피클 채팅에 붙여넣어 보내 주세요.', 8000); }
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    try{
+      var pr = navigator.clipboard.writeText(body);
+      if(pr && pr.then){ pr.then(done).catch(manual); return; }
+      done(); return;
+    }catch(err){}
+  }
+  manual();
+}
+/* 탭하는 순간(await 전에) navigator.share 를 불러야 폰이 공유창으로 바로 넘어간다 */
+function askPickle(p){
+  var name = String((p && p.name) || '').trim();
+  if(!name) return;
+  var body = askBody(name);
+  var file = null;
+  try{ file = new File([body], askFileName(name), { type: 'text/plain' }); }
+  catch(err){ file = null; }
+  var can = false;
+  if(file && navigator.share && navigator.canShare){
+    try{ can = !!navigator.canShare({ files: [file] }); }catch(err){ can = false; }
+  }
+  if(can){
+    var pr;
+    try{
+      pr = navigator.share({ files: [file], title: ASK_TITLE });
+    }catch(err){
+      if(err && err.name === 'AbortError') return;
+      askCopyText(body);
+      return;
+    }
+    if(pr && pr.then){
+      pr.then(function(){ toast(ASK_DONE, 5000); })
+        .catch(function(err){
+          if(err && err.name === 'AbortError') return;   // 공유창을 그냥 닫음
+          askCopyText(body);
+        });
+    }else{
+      toast(ASK_DONE, 5000);
+    }
+    return;
+  }
+  askCopyText(body);
+}
+function updateAskBar(w){
+  if(!w || !w._paper) return;
+  w._paper.classList.toggle('ask-on', isBlankPage(w._p));
 }
 
 function openSheet(){
@@ -1697,43 +1851,68 @@ function seededNames(){
 function saveSeededNames(list){
   try{ localStorage.setItem(LS_SEEDED, JSON.stringify(list)); }catch(e){}
 }
+function fillGameInto(p, g){
+  p.mode = g[1] || '';
+  p.players = g[2] || '';
+  p.best = Array.isArray(g[3]) ? g[3].slice() : [];
+  p.score = g[4] || '';
+  p.win = g[5] || '';
+  p.how = g[6] || '';
+  p.rules = g[7] || '';
+}
 function mergeSeed(known){
   if(typeof BG_GAMES === 'undefined' || !BG_GAMES || !BG_GAMES.length) return [];
   var have = {}, i, k;
-  (known || []).forEach(function(n){ if(n) have[n] = true; });
-  state.pages.forEach(function(p){ if(p && p.name) have[p.name] = true; });
-  var at = [];
+  (known || []).forEach(function(n){ if(n) have[normName(n)] = true; });
+  state.pages.forEach(function(p){
+    if(p && p.name){ var hk = normName(p.name); if(hk) have[hk] = true; }
+  });
+  var at = [];         // 새로 끼워 넣은 위치(쪽 번호)
+  var filled = [];     // 이름이 같던 빈 쪽에 룰을 채운 위치(쪽 번호)
   for(i = 0; i < BG_GAMES.length; i++){
-    var g = BG_GAMES[i], name = g[0] || '';
-    if(!name || have[name]) continue;
+    var g = BG_GAMES[i], name = g[0] || '', key = normName(name);
+    if(!key) continue;
+    /* 1) 공백·대소문자를 무시하고 같은 이름의 쪽이 이미 있으면 */
+    var ex = -1;
+    for(k = 0; k < state.pages.length; k++){
+      if(state.pages[k] && normName(state.pages[k].name) === key){ ex = k; break; }
+    }
+    if(ex >= 0){
+      /* 빈 쪽(추가하기로 막 만든 쪽)이면 id·date·paper·star 는 두고 룰 칸만 채운다.
+         손으로 뭔가 쓴 쪽은 절대 덮지 않고 건너뛴다. */
+      if(isBlankPage(state.pages[ex])){
+        fillGameInto(state.pages[ex], g);
+        filled.push(ex);
+      }
+      continue;
+    }
+    /* 2) 전에 시드됐다가 사용자가 지운 이름은 되살리지 않는다 */
+    if(have[key]) continue;
+    /* 3) 새 게임은 앞 게임 뒤에, 앞 게임이 없으면 뒤 게임 앞에 끼워 넣는다 */
     var pos = -1, j;
-    for(j = i - 1; j >= 0 && pos < 0; j--){          // 앞 게임 뒤에
-      var prev = BG_GAMES[j][0];
+    for(j = i - 1; j >= 0 && pos < 0; j--){
+      var prev = normName(BG_GAMES[j][0]);
       if(!prev) continue;
       for(k = 0; k < state.pages.length; k++){
-        if(state.pages[k] && state.pages[k].name === prev){ pos = k + 1; break; }
+        if(state.pages[k] && normName(state.pages[k].name) === prev){ pos = k + 1; break; }
       }
     }
-    for(j = i + 1; j < BG_GAMES.length && pos < 0; j++){  // 앞 게임이 없으면 뒤 게임 앞에
-      var next = BG_GAMES[j][0];
+    for(j = i + 1; j < BG_GAMES.length && pos < 0; j++){
+      var next = normName(BG_GAMES[j][0]);
+      if(!next) continue;
       for(k = 0; k < state.pages.length; k++){
-        if(state.pages[k] && state.pages[k].name === next){ pos = k; break; }
+        if(state.pages[k] && normName(state.pages[k].name) === next){ pos = k; break; }
       }
     }
     if(pos < 0) pos = state.pages.length;
     var p = newPage();
     p.name = name;
-    p.mode = g[1] || '';
-    p.players = g[2] || '';
-    p.best = Array.isArray(g[3]) ? g[3].slice() : [];
-    p.score = g[4] || '';
-    p.win = g[5] || '';
-    p.how = g[6] || '';
-    p.rules = g[7] || '';
+    fillGameInto(p, g);
     state.pages.splice(pos, 0, p);
-    have[name] = true;
+    have[key] = true;
     at.push(pos);
   }
+  at.filled = filled;
   return at;
 }
 
@@ -1758,8 +1937,14 @@ function boot(){
       state.cur += shift;
     }
     var all = known.slice();
-    state.pages.forEach(function(p){ if(p && p.name && all.indexOf(p.name) < 0) all.push(p.name); });
-    BG_GAMES.forEach(function(g){ if(g[0] && all.indexOf(g[0]) < 0) all.push(g[0]); });
+    var seen = {};
+    all.forEach(function(n){ if(n) seen[normName(n)] = true; });
+    var remember = function(n){
+      var key = normName(n);
+      if(n && key && !seen[key]){ seen[key] = true; all.push(n); }
+    };
+    state.pages.forEach(function(p){ if(p && p.name) remember(p.name); });
+    BG_GAMES.forEach(function(g){ if(g && g[0]) remember(g[0]); });
     saveSeededNames(all);
   }
   if(!state.pages.length) state.pages = [newPage()];
