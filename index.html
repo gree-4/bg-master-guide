@@ -423,6 +423,17 @@ body.pen-mode .form textarea,body.pen-mode .fchip{pointer-events:none;caret-colo
 }
 .rdel.arm{background:#b0412f;color:#fff;border-color:transparent}
 .empty{padding:26px 16px;text-align:center;color:#a2906f;font-size:13px}
+.addbtn{
+  display:block;width:100%;margin:10px 0 2px;padding:11px 14px;border-radius:12px;
+  border:1px solid rgba(201,164,94,.55);
+  background:radial-gradient(120% 150% at 30% 0%,#6d3030 0%,#4d2022 45%,#33151a 100%);
+  color:#e8cb90;font-family:Georgia,"Noto Serif KR",serif;font-size:13.5px;font-weight:700;
+  letter-spacing:.01em;line-height:1.25;cursor:pointer;text-align:center;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,220,175,.10),0 1px 0 rgba(70,30,14,.25);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.addbtn:active{transform:translateY(1px);filter:brightness(.9)}
+.empty .addbtn{margin-top:14px}
 
 /* ---------- 표지 (양장본 커버) ---------- */
 .coverpage{
@@ -1452,7 +1463,8 @@ function previewOf(p){
 }
 
 function renderList(){
-  var rows = [], n = state.pages.length, q = tocQuery, listed = 0;
+  var rows = [], n = state.pages.length, q = tocQuery, listed = 0, exact = false;
+  var rawQuery = tocSearch.value.trim();
   if(!starFilter && !q){
     rows.push(
       '<div class="row cover' + (state.cur < 0 ? ' cur' : '') + '" data-j="-1">' +
@@ -1471,6 +1483,7 @@ function renderList(){
     if(q){
       var hay = ((p.name || '') + ' ' + (p.mode || '')).toLowerCase();
       if(hay.indexOf(q) < 0) continue;
+      if((p.name || '').trim().toLowerCase() === q) exact = true;
     }
     listed++;
     var preview = previewOf(p);
@@ -1486,9 +1499,38 @@ function renderList(){
       '</div>'
     );
   }
-  sheetList.innerHTML = rows.length ? rows.join('') : '<div class="empty">' +
-    (starFilter ? '책갈피한 쪽이 없어요' : (q ? '찾는 게임이 없어요' : '아직 쪽이 없어요')) + '</div>';
+  var canAdd = !starFilter && !!rawQuery && !exact;
+  var addBtn = canAdd ? '<button type="button" class="addbtn" data-add="' + esc(rawQuery) + '">' +
+    '+ 「' + esc(rawQuery) + '」 ' + (rows.length ? '새 쪽으로 추가' : '추가하기') + '</button>' : '';
+  if(rows.length){
+    sheetList.innerHTML = rows.join('') + addBtn;
+  }else{
+    sheetList.innerHTML = '<div class="empty">' +
+      (starFilter ? '책갈피한 쪽이 없어요' : (q ? '찾는 게임이 없어요' : '아직 쪽이 없어요')) + addBtn + '</div>';
+  }
   tocCount.textContent = starFilter ? ('책갈피 ' + listed + '쪽') : (listed + '쪽');
+}
+
+function addByName(name){
+  var nm = String(name || '').trim();
+  if(!nm) return;
+  var low = nm.toLowerCase(), hit = -1, i;
+  for(i = 0; i < state.pages.length; i++){
+    if(((state.pages[i].name || '').trim().toLowerCase()) === low){ hit = i; break; }
+  }
+  var idx;
+  if(hit >= 0){
+    idx = hit;                 // 이미 같은 이름의 쪽이 있으면 그 쪽으로
+  }else{
+    idx = addPage();
+    state.pages[idx].name = nm;
+  }
+  state.cur = idx;
+  buildAll();
+  closeSheet();
+  applyRest();
+  saveNow();
+  setTimeout(function(){ ensureCanvas(state.cur); }, 40);
 }
 
 function esc(s){
@@ -1528,6 +1570,13 @@ fAll.addEventListener('click', function(){ starFilter = false; fAll.classList.ad
 fStar.addEventListener('click', function(){ starFilter = true; fStar.classList.add('on'); fAll.classList.remove('on'); renderList(); });
 
 sheetList.addEventListener('click', function(e){
+  var add = e.target.closest('[data-add]');
+  if(add){
+    e.stopPropagation();
+    var nm = tocSearch.value.trim() || add.getAttribute('data-add') || '';
+    addByName(nm);
+    return;
+  }
   var del = e.target.closest('[data-del]');
   if(del){
     e.stopPropagation();
