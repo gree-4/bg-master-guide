@@ -1,8 +1,9 @@
-const CACHE = 'book-memo-v15';
+const CACHE = 'book-memo-v16';
 const FILES = [
   './',
   './index.html',
   './games.js',
+  './bl-ratings.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'

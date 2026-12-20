@@ -247,6 +247,7 @@ body.pen-mode .penbar{display:flex}
   --pg-i-border:#98a8ba;
   --pg-i-bg:rgba(250,252,255,.78);
   --pg-i-color:#566779;
+  --bl-ink:#3d5063;--bl-soft:#4f6276;--bl-star:#7a5418;
   background:linear-gradient(180deg,#eef1f4 0%,#e8ecf0 45%,#e3e8ed 100%);
   box-shadow:inset 0 0 0 1px rgba(122,136,152,.24),inset 0 20px 28px -22px rgba(66,82,102,.22);
 }
@@ -275,6 +276,7 @@ body.pen-mode .penbar{display:flex}
   --pg-i-border:#d99fb3;
   --pg-i-bg:rgba(255,246,249,.82);
   --pg-i-color:#9d4b67;
+  --bl-ink:#6b2238;--bl-soft:#7d3a52;--bl-star:#7a5418;
   background:
     radial-gradient(120% 55% at 18% 0%,rgba(255,255,255,.55),rgba(255,255,255,0) 62%),
     linear-gradient(180deg,#fff0f4 0%,#fce3ec 45%,#f8d7e2 100%);
@@ -372,6 +374,16 @@ body.pen-mode .penbar{display:flex}
 .fhead span{min-width:0}
 .fld{display:block;margin:0 0 5px}
 .fl{display:block;font-size:9.5px;font-weight:700;letter-spacing:.06em;color:var(--pg-label);margin:0 0 1px 1px}
+/* 게임방식 라벨 줄 — 왼쪽 라벨, 오른쪽 끝 보드라이프 별점(읽기 전용) */
+.flrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 1px 1px}
+.flrow .fl{margin:0;min-width:0;flex:0 1 auto}
+.blrating{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap;pointer-events:none;
+  font-size:9.5px;font-weight:700;letter-spacing:.06em;line-height:1.35;color:var(--bl-soft)}
+.blrating:empty{display:none}
+.blrating .blr-star{font-family:Georgia,"Noto Serif KR",serif;font-size:9px;line-height:1;color:var(--bl-star);letter-spacing:0;margin-left:1px}
+.blrating .blr-val{font-family:Georgia,"Noto Serif KR",serif;font-size:11.5px;font-weight:700;line-height:1;letter-spacing:.01em;color:var(--bl-ink);font-variant-numeric:tabular-nums}
+.blrating .blr-rev{font-family:Georgia,"Noto Serif KR",serif;font-size:8.5px;font-weight:400;letter-spacing:.02em;color:var(--bl-soft)}
+.blrating .blr-dash{font-family:Georgia,"Noto Serif KR",serif;font-size:11px;line-height:1;font-weight:400;letter-spacing:0;color:var(--bl-soft)}
 .fld textarea{
   display:block;width:100%;box-sizing:border-box;resize:none;overflow:hidden;
   border:0;border-bottom:1px dashed var(--pg-line);border-radius:0;
@@ -822,6 +834,7 @@ body.at-cover .cv-front,body.at-cover .cv-back{border-radius:11px}
 <noscript><p style="padding:20px;font-family:sans-serif">이 앱은 자바스크립트가 필요합니다.</p></noscript>
 
 <script src="./games.js"></script>
+<script src="./bl-ratings.js"></script>
 
 <script>
 (function(){
@@ -889,6 +902,69 @@ function normName(s){
   s = String(s || '');
   if(s.normalize) s = s.normalize('NFC');
   return s.trim().toLowerCase().replace(/\s+/g, '');
+}
+
+/* ---------- 보드라이프 별점 (읽기 전용 표시) ----------
+   bl-ratings.js 의 BG_BL 은 BG_GAMES 와 같은 인덱스의 병렬 배열이다.
+   저장본에 점수를 심지 않고 렌더할 때마다 페이지 제목을 시드 게임명과 정규화 비교해 찾는다. */
+function normBlName(s){
+  s = String(s || '');
+  if(s.normalize) s = s.normalize('NFC');
+  return s.toLowerCase().replace(/[^0-9a-z가-힣ㄱ-ㅎㅏ-ㅣ]/g, '');
+}
+var BL_INDEX = null;
+function blIndex(){
+  if(BL_INDEX) return BL_INDEX;
+  BL_INDEX = {};
+  if(typeof BG_BL === 'undefined' || !BG_BL || !BG_BL.length) return BL_INDEX;
+  if(typeof BG_GAMES === 'undefined' || !BG_GAMES || !BG_GAMES.length) return BL_INDEX;
+  var n = Math.min(BG_BL.length, BG_GAMES.length);
+  for(var i = 0; i < n; i++){
+    var g = BG_GAMES[i], key = normBlName(g && g[0]);
+    if(!key || Object.prototype.hasOwnProperty.call(BL_INDEX, key)) continue;
+    var e = BG_BL[i], r = null, rv = 0;
+    if(e && typeof e[0] === 'number' && isFinite(e[0]) && e[0] > 0) r = e[0];
+    if(e && typeof e[1] === 'number' && isFinite(e[1]) && e[1] > 0) rv = Math.round(e[1]);
+    BL_INDEX[key] = { rating: r, reviews: rv };
+  }
+  return BL_INDEX;
+}
+/* 페이지 제목이 시드 게임명과 맞으면 {rating, reviews}, 시드 밖 쪽이면 null */
+function blInfoFor(name){
+  var key = normBlName(name);
+  if(!key) return null;
+  var idx = blIndex();
+  return Object.prototype.hasOwnProperty.call(idx, key) ? idx[key] : null;
+}
+function blRatingHTML(info){
+  if(!info) return '';
+  if(info.rating === null){
+    return '<span class="blr-name">보드라이프</span><span class="blr-dash">—</span>';
+  }
+  return '<span class="blr-name">보드라이프</span>' +
+         '<span class="blr-star" aria-hidden="true">★</span>' +
+         '<span class="blr-val">' + info.rating.toFixed(1) + '</span>' +
+         (info.reviews > 0 ? '<span class="blr-rev">· ' + info.reviews + '</span>' : '');
+}
+function paintBlRating(w, p){
+  if(!w) return;
+  var el = w.querySelector('.blrating');
+  if(!el) return;
+  var info = blInfoFor(p && p.name);
+  el.innerHTML = blRatingHTML(info);
+  el.classList.toggle('none', !!(info && info.rating === null));
+  if(!info){
+    el.removeAttribute('aria-label');
+    el.removeAttribute('title');
+  } else if(info.rating === null){
+    el.setAttribute('aria-label', '보드라이프 별점 없음');
+    el.setAttribute('title', '보드라이프에 공개된 평점이 없어요');
+  } else {
+    el.setAttribute('aria-label', '보드라이프 별점 ' + info.rating.toFixed(1) + '점(10점 만점)' +
+      (info.reviews > 0 ? ', 리뷰 ' + info.reviews + '개' : ''));
+    el.setAttribute('title', '보드라이프 회원 평점 ' + info.rating.toFixed(1) + ' / 10' +
+      (info.reviews > 0 ? ' · 리뷰 ' + info.reviews + '개' : ''));
+  }
 }
 
 /* 시드(BG_GAMES) 기준 기본 보유 여부: 앞 316종(소장 시트의 실제 보유 게임)만 보유,
@@ -970,8 +1046,9 @@ var FORM_HTML =
   '<div class="form">' +
     '<section class="fsec">' +
       '<h3 class="fhead"><i>1</i><span>게임방식 / 보드게임점수 / 인원</span></h3>' +
-      '<label class="fld"><span class="fl">게임방식</span>' +
-        '<textarea class="f-mode" rows="1" placeholder="무엇을 하는 게임인지"></textarea></label>' +
+      '<label class="fld"><span class="flrow"><span class="fl">게임방식</span>' +
+        '<span class="blrating"></span></span>' +
+        '<textarea class="f-mode" rows="1" placeholder="무엇을 하는 게임인지" aria-label="게임방식"></textarea></label>' +
       '<div class="f2col">' +
         '<label class="fld"><span class="fl">보드게임 점수</span>' +
           '<textarea class="f-score" rows="1" placeholder="점수 계산"></textarea></label>' +
@@ -1093,6 +1170,7 @@ function makePageEl(p, i){
     el.value = p[f[0]] || '';
     el.addEventListener('input', function(){
       p[f[0]] = el.value;
+      if(f[0] === 'name') paintBlRating(w, p);
       if(el.tagName === 'TEXTAREA'){ autoGrow(el); refit(); }
       updateAskBar(w);
       queueSave();
@@ -1148,6 +1226,7 @@ function makePageEl(p, i){
     });
   }
   paintOwned(w, p);
+  paintBlRating(w, p);
   updateAskBar(w);
   return w;
 }
