@@ -798,7 +798,7 @@ body.at-cover .cv-front,body.at-cover .cv-back{border-radius:11px}
       <button class="icon-btn close" id="btnCloseToc" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-search">
-      <input id="tocSearch" type="search" placeholder="게임명·방식·베스트 인원 (예: 클라이밍, 4인)" aria-label="게임명·방식·베스트 인원 검색" autocomplete="off" spellcheck="false">
+      <input id="tocSearch" type="search" placeholder="게임명·초성(예: ㅂㄱㄷ)·방식·인원" aria-label="게임명·초성·방식·인원 검색" autocomplete="off" spellcheck="false">
       <span class="sheet-count" id="tocCount">0쪽</span>
     </div>
     <div class="filters">
@@ -1759,6 +1759,26 @@ function nrm(s){
   if(s.normalize) s = s.normalize('NFC');
   return s.toLowerCase().replace(/\s+/g, '');
 }
+/* 초성 검색: 검색 토큰이 한글 자음(초성)만으로 이뤄졌는지 · 이름의 초성 문자열 뽑기.
+   초성 추출은 한글 음절(U+AC00~U+D7A3)만 쓰고 띄어쓰기·기호·영문/숫자는 무시한다. */
+var CHOSEONG_CHARS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function isChoseongToken(tk){
+  if(!tk) return false;
+  for(var i = 0; i < tk.length; i++){
+    if(CHOSEONG_CHARS.indexOf(tk.charAt(i)) < 0) return false;
+  }
+  return true;
+}
+function choseongOf(s){
+  s = String(s || '');
+  if(s.normalize) s = s.normalize('NFC');
+  var out = '';
+  for(var i = 0; i < s.length; i++){
+    var c = s.charCodeAt(i);
+    if(c >= 0xAC00 && c <= 0xD7A3) out += CHOSEONG_CHARS.charAt(Math.floor((c - 0xAC00) / 588));
+  }
+  return out;
+}
 /* 검색어에서 베스트 인원 토큰을 뽑는다.
    '베스트 4인' · '베스트4' · '베스트4인' · '4인 베스트' · '4인' → bests:[4], 나머지는 키워드 */
 function parseQuery(raw){
@@ -1775,10 +1795,16 @@ function parseQuery(raw){
     }
   );
   var tokens = rest.split(/\s+/).filter(function(t){ return !!t; });
-  return { bests: bests, tokens: tokens, keyword: tokens.join(' '), hasKeyword: tokens.length > 0 };
+  var hasChoseong = false;
+  for(var i = 0; i < tokens.length; i++){
+    if(isChoseongToken(nrm(tokens[i]))) hasChoseong = true;
+  }
+  return { bests: bests, tokens: tokens, keyword: tokens.join(' '), hasKeyword: tokens.length > 0, hasChoseong: hasChoseong };
 }
-/* 한 토큰의 매칭 등급: 2 게임명 · 3 게임방식 · 4 본문, 0 = 불일치 */
+/* 한 토큰의 매칭 등급: 2 게임명 · 3 게임방식 · 4 본문, 0 = 불일치
+   초성 토큰(예: ㄱ, ㅂㄱㄷ)은 게임 이름의 초성 문자열이 그 토큰으로 시작할 때만 2 */
 function tokenRank(nameN, modeN, bodyN, tk){
+  if(isChoseongToken(tk)) return choseongOf(nameN).indexOf(tk) === 0 ? 2 : 0;
   if(nameN.indexOf(tk) >= 0) return 2;
   if(modeN.indexOf(tk) >= 0) return 3;
   if(bodyN.indexOf(tk) >= 0) return 4;
@@ -1793,7 +1819,7 @@ function searchRank(p, tokens, keywordN){
   for(var t = 0; t < tokens.length; t++){
     var tk = nrm(tokens[t]);
     if(!tk) continue;
-    if(bodyN === null && nameN.indexOf(tk) < 0 && modeN.indexOf(tk) < 0){
+    if(bodyN === null && !isChoseongToken(tk) && nameN.indexOf(tk) < 0 && modeN.indexOf(tk) < 0){
       bodyN = nrm((p.score || '') + ' ' + (p.win || '') + ' ' + (p.how || '') + ' ' + (p.rules || ''));
     }
     var r = tokenRank(nameN, modeN, bodyN === null ? '' : bodyN, tk);
@@ -1872,7 +1898,7 @@ function renderList(){
       '</div>'
     );
   }
-  var canAdd = !starFilter && !ownedFilter && !!rawQuery && pq.hasKeyword && !pq.bests.length && !exact;
+  var canAdd = !starFilter && !ownedFilter && !!rawQuery && pq.hasKeyword && !pq.bests.length && !exact && !pq.hasChoseong;
   var addBtn = canAdd ? '<button type="button" class="addbtn" data-add="' + esc(rawQuery) + '">' +
     '+ 「' + esc(rawQuery) + '」 ' + (rows.length ? '새 쪽으로 추가' : '추가하기') + '</button>' : '';
   if(rows.length){
