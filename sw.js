@@ -1,4 +1,4 @@
-const CACHE = 'book-memo-v16';
+const CACHE = 'book-memo-v17';
 const FILES = [
   './',
   './index.html',
