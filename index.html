@@ -973,7 +973,8 @@ function paintBlRating(w, p){
    「그레이트 웨스턴 트레일」·「시크릿 히틀러」와 2026-12-25 맨 끝에 추가한 「바오밥」(501쪽),
    2026-12-27 맨 끝에 추가한 「몬스터를 먹자!: 던전밥 보드게임」(503쪽)은 owned:true,
    2026-12-27 맨 끝에 추가한 「누가 치즈를 훔쳤을까?」(502쪽)는 미보유다.
-   2026-12-28 맨 끝에 추가한 「아미티스의 건축가들」(504쪽)·「할리우드 1947」(505쪽)·「데드우드 1876」(506쪽)·「도블 엑세스+」(507쪽)은 owned:true다 */
+   2026-12-28 맨 끝에 추가한 「아미티스의 건축가들」(504쪽)·「할리우드 1947」(505쪽)·「데드우드 1876」(506쪽)·「도블 엑세스+」(507쪽)은 owned:true다.
+   2026-12-28 구판 「아컴 호러: 카드 게임」(350쪽)도 owned:true다(개정 기본판 416쪽은 미보유). */
 var OWNED_SEED_COUNT = 316;
 function seedOwnedFlag(name){
   var key = normName(name);
@@ -2424,6 +2425,29 @@ function migrateOwnedSeedFix(){
   return n;
 }
 
+/* v25: 2026-12-28 실물 사진으로 보유가 확인된 구판 「아컴 호러: 카드 게임」(350쪽)을
+   예전 저장본에서도 보유로 옮긴다. 한 번만 실행해, 그 뒤 사용자가 배지를 눌러 바꾼 값은 유지한다.
+   「아컴 호러: 카드 게임 (개정 기본판)」(416쪽)은 이름이 달라 여기 걸리지 않는다(미보유 유지). */
+var LS_OWNED_FIX_V25 = 'bookmemo.ownedfix.v25';
+var OWNED_FIX_V25_NAMES = ['아컴 호러: 카드 게임'];
+function migrateOwnedSeedFixV25(){
+  var done = false;
+  try{ done = localStorage.getItem(LS_OWNED_FIX_V25) === '1'; }catch(e){}
+  if(done) return 0;
+  var n = 0, names = OWNED_FIX_V25_NAMES.map(normName);
+  for(var i = 0; i < state.pages.length; i++){
+    var p = state.pages[i];
+    if(!p || !p.name) continue;
+    if(names.indexOf(normName(p.name)) < 0) continue;
+    if(p.owned !== true){ p.owned = true; n++; }
+    if(typeof p.rules === 'string'){
+      p.rules = p.rules.replace(/ · BGG 종합 (\d+)위 · 미보유$/, ' · BGG 종합 $1위');
+    }
+  }
+  try{ localStorage.setItem(LS_OWNED_FIX_V25, '1'); }catch(e){}
+  return n;
+}
+
 function boot(){
   var had = load();
   if(!had){
@@ -2457,6 +2481,7 @@ function boot(){
     saveSeededNames(all);
   }
   migrateOwnedSeedFix();
+  migrateOwnedSeedFixV25();
   if(!state.pages.length) state.pages = [newPage()];
   if(state.cur < -1) state.cur = -1;
   buildAll();
