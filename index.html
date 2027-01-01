@@ -977,7 +977,9 @@ function paintBlRating(w, p){
    2026-12-28 구판 「아컴 호러: 카드 게임」(350쪽)도 owned:true다(개정 기본판 416쪽은 미보유).
    2026-12-31 맨 끝에 추가한 「괴도 에트워스의 도전장」(508쪽)은 owned:true다.
    2026-12-31 맨 끝에 추가한 「헤일 하이드라」(509쪽)·「아컴 느와르: 사건 번호 1 – 마녀 숭배 살인 사건」(510쪽)도 owned:true다
-   2027-01-01 맨 끝에 추가한 「에니그마」(511쪽)·「마법의 미로」(512쪽)·「인생게임」(513쪽)·「피라미드」(514쪽)도 owned:true다 */
+   2027-01-01 맨 끝에 추가한 「에니그마」(511쪽)·「마법의 미로」(512쪽)·「인생게임」(513쪽)·「피라미드」(514쪽)도 owned:true다
+   2027-01-01 책장 사진 1차 21종: 「아줄」(425쪽)·「팬데믹」(486쪽)은 미보유에서 owned:true로 전환하고 내용을 보강했다.
+   맨 끝에 추가한 「째깍째깍」(515쪽)·「슬라이드 퀘스트」(516쪽)·「피라미드 (코스모드롬)」(517쪽)·「5분 마블」(518쪽)·「5분 던전」(519쪽)·「팀버튼의 크리스마스 악몽」(520쪽)·「데드 멘 텔 노 테일」(521쪽)·「레인 오브 다이스」(522쪽)·「E.T. 라이트 이어스 프롬 홈」(523쪽)·「캐쉬플로우 101」(524쪽)·「레피디마」(525쪽)·「쿼리도」(526쪽)·「쿼리도 팩맨」(527쪽)·「왕도」(528쪽)·「픽미업」(529쪽)·「좀비사이드」(530쪽)·「울프 앤 하운드」(531쪽)·「좀비사이드: 톡식 시티 몰」(532쪽)·「좀비사이드: 그린 호드」(533쪽)도 owned:true다 */
 var OWNED_SEED_COUNT = 316;
 function seedOwnedFlag(name){
   var key = normName(name);
@@ -2288,7 +2290,9 @@ var SEED_NEW = ['마이티', '티츄', '참새작', '모던아트', '라스베�
                 '아미티스의 건축가들', '할리우드 1947', '데드우드 1876', '도블 엑세스+',
                 '괴도 에트워스의 도전장',
                 '헤일 하이드라', '아컴 느와르: 사건 번호 1 – 마녀 숭배 살인 사건',
-                '에니그마', '마법의 미로', '인생게임', '피라미드'];
+                '에니그마', '마법의 미로', '인생게임', '피라미드',
+                '째깍째깍', '슬라이드 퀘스트', '피라미드 (코스모드롬)', '5분 마블', '5분 던전', '팀버튼의 크리스마스 악몽', '데드 멘 텔 노 테일', '레인 오브 다이스', 'E.T. 라이트 이어스 프롬 홈',
+                '캐쉬플로우 101', '레피디마', '쿼리도', '쿼리도 팩맨', '왕도', '픽미업', '좀비사이드', '울프 앤 하운드', '좀비사이드: 톡식 시티 몰', '좀비사이드: 그린 호드'];
 function seededNames(){
   try{
     var a = JSON.parse(localStorage.getItem(LS_SEEDED) || '[]');
@@ -2454,6 +2458,40 @@ function migrateOwnedSeedFixV25(){
   return n;
 }
 
+
+/* v29: 2027-01-01 책장 사진으로 보유가 확인된 「아줄」(425쪽)·「팬데믹」(486쪽)을 예전 저장본에서도
+   보유로 옮기고, 손대지 않은 시드 쪽이면 보강한 룰 본문으로 바꾼다. 한 번만 실행하며,
+   사용자가 필기·메모를 남긴 쪽은 내용은 그대로 두고 보유 표시만 바꾼다. */
+var LS_OWNED_FIX_V29 = 'bookmemo.ownedfix.v29';
+var OWNED_FIX_V29_NAMES = ['아줄', '팬데믹'];
+var OLD_SEED_V29 = {"아줄": {"mode": "타일을 골라 자기 이불판을 채우는 세트 컬렉션 추상 전략 게임", "players": "2-4인", "best": [2], "score": "완성한 꽃줄·기둥에 놓인 타일들의 점수(가로·세로로 인접한 같은 색 타일 수만큼 가산), 완성한 줄 수에 따른 보너스, 바닥 줄에 남은 타일 면의 벌점을 합산한다.", "win": "누군가 자기 판의 가로줄 5개를 모두 채우면 그 라운드가 끝나고, 타일 공급처의 타일이 떨어지면 게임이 끝나 승점이 가장 높은 사람이 이긴다. 3인 이상은 라운드 중간에도 줄 완성으로 종료될 수 있다.", "how": "공급처 5곳(1라운드에는 중앙 포함) 중 한 곳에서 같은 색 타일을 전부 가져와, 자기 판의 한 줄에 놓는다. 남는 타일은 바닥 줄로 보내고, 타일을 다 가져가면 팩토리 타일을 새로 채운다.", "rules": "이미 같은 색 타일이 있는 줄에는 놓을 수 없고, 초과한 타일은 바닥 줄로 간다. 바닥 줄은 첫 타일을 빼고 타일 1개마다 -1점이다. · BGG 종합 101위 · 미보유 (원제 Azul, 2017년작, 8세 이상, 30-45분)"}, "팬데믹": {"mode": "전 세계로 퍼지는 네 가지 질병의 치료제를 함께 만드는 협동 게임", "players": "2-4인", "best": [4], "score": "점수 (협동).", "win": "네 질병의 치료제를 모두 완성하면 승리(이후 모두 박멸하면 더 좋은 등급).", "how": "차례마다 이동·치료·치료제 연구(같은 색 카드 모으기)·시설 건설·카드 교환 같은 행동을 최대 4번 하고, 2장을 뽑아 질병을 퍼뜨린다.", "rules": "감염 카드 더미가 바닥나거나 발발(아웃브레이크)이 8번 나면 패배한다. 치료제를 연구하려면 같은 색 도시 카드를 모아야 하고, 역할마다 고유 능력이 있다. · BGG 종합 177위 · 미보유 (원제 Pandemic, 2008년작, 8세 이상, 45분)"}};
+function migrateOwnedSeedFixV29(){
+  var done = false;
+  try{ done = localStorage.getItem(LS_OWNED_FIX_V29) === '1'; }catch(e){}
+  if(done) return 0;
+  var n = 0;
+  for(var i = 0; i < state.pages.length; i++){
+    var p = state.pages[i];
+    if(!p || !p.name) continue;
+    var nm = null;
+    for(var q = 0; q < OWNED_FIX_V29_NAMES.length; q++){
+      if(normName(OWNED_FIX_V29_NAMES[q]) === normName(p.name)){ nm = OWNED_FIX_V29_NAMES[q]; break; }
+    }
+    if(!nm) continue;
+    if(p.owned !== true){ p.owned = true; n++; }
+    var o = OLD_SEED_V29[nm];
+    var untouched = o && p.mode === o.mode && p.score === o.score && p.win === o.win &&
+                    p.how === o.how && p.rules === o.rules && (!p.ink || !p.ink.length);
+    if(untouched && typeof BG_GAMES !== 'undefined' && BG_GAMES){
+      for(var j = 0; j < BG_GAMES.length; j++){
+        if(BG_GAMES[j] && normName(BG_GAMES[j][0]) === normName(nm)){ fillGameInto(p, BG_GAMES[j]); break; }
+      }
+    }
+  }
+  try{ localStorage.setItem(LS_OWNED_FIX_V29, '1'); }catch(e){}
+  return n;
+}
+
 function boot(){
   var had = load();
   if(!had){
@@ -2488,6 +2526,7 @@ function boot(){
   }
   migrateOwnedSeedFix();
   migrateOwnedSeedFixV25();
+  migrateOwnedSeedFixV29();
   if(!state.pages.length) state.pages = [newPage()];
   if(state.cur < -1) state.cur = -1;
   buildAll();
